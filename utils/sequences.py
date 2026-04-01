@@ -213,14 +213,58 @@ def generate_sms_sequence(lead_context: Dict) -> Dict[str, str]:
 
 
 # OpenRouter enhancement function (optional, for AI-powered personalization)
-async def enhance_with_ai(lead_context: Dict, sequence_type: str, base_text: str) -> str:
+def enhance_with_ai(lead_context: Dict, sequence_type: str, base_text: str) -> str:
     """
     Use OpenRouter to enhance base template with AI personalization.
     This is optional and can be called after template generation.
+    Uses sync HTTP call via urllib.
     """
     if not OPENROUTER_API_KEY:
         return base_text
     
-    # Implementation would call OpenRouter API here
-    # For now, return base template
-    return base_text
+    import urllib.request
+    import json
+    
+    system_prompt = """You are an expert real estate copywriter. Take the given outreach message and personalize it further based on the lead context. Make it feel more human, specific, and compelling. Keep the same length approximately. Add ONE specific detail that shows you researched their situation."""
+    
+    user_prompt = f"""Lead context:
+- Name: {lead_context.get('name', 'there')}
+- Property type looking for: {lead_context.get('property_type', 'properties')}
+- Budget: {lead_context.get('budget', '')}
+- Timeline: {lead_context.get('timeline', '')}
+- Source: {lead_context.get('source', 'Unknown')}
+- Notes: {lead_context.get('notes', '')}
+
+Original message to enhance:
+{base_text}"""
+    
+    payload = {
+        "model": OPENROUTER_MODEL,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ],
+        "temperature": 0.7,
+        "max_tokens": 500
+    }
+    
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=json.dumps(payload).encode('utf-8'),
+        headers={
+            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://re-follow-up-generator.vercel.app",
+            "X-Title": "RE Follow-Up Generator"
+        },
+        method='POST'
+    )
+    
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            result = json.loads(response.read().decode('utf-8'))
+            return result['choices'][0]['message']['content']
+    except Exception as e:
+        # Fall back to base template on error
+        print(f"AI enhancement error: {e}")
+        return base_text

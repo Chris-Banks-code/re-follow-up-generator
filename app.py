@@ -85,6 +85,8 @@ def generate_sequences():
             'notes': data.get('notes', '')
         }
         
+        use_ai = data.get('ai_enhance', False)
+        
         sequences = {
             'email': generate_email_sequence(lead_context),
             'dm': generate_dm_sequence(lead_context),
@@ -92,12 +94,29 @@ def generate_sequences():
             'icebreaker': generate_icebreaker(lead_context)
         }
         
-        return jsonify({
+        # Apply AI enhancement if requested and API key available
+        ai_enhanced = {}
+        if use_ai:
+            from utils.sequences import enhance_with_ai
+            for seq_type, seq_data in sequences.items():
+                if seq_type == 'icebreaker':
+                    ai_enhanced[seq_type] = enhance_with_ai(lead_context, seq_type, seq_data)
+                else:
+                    ai_enhanced[seq_type] = {}
+                    for day, text in seq_data.items():
+                        ai_enhanced[seq_type][day] = enhance_with_ai(lead_context, f"{seq_type}_{day}", text)
+        
+        response_data = {
             'success': True,
             'lead': lead_context,
             'sequences': sequences,
             'generated_at': datetime.utcnow().isoformat()
-        })
+        }
+        
+        if ai_enhanced:
+            response_data['ai_enhanced'] = ai_enhanced
+        
+        return jsonify(response_data)
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
